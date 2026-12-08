@@ -8,6 +8,7 @@
 2. 支持本地开源模型，避免继续购买云 API。
 3. 在当前机器 `4 x NVIDIA B200` 上可扩展到长期常驻服务。
 4. 保留单卡 smoke 模式，先把整条链路跑通。
+5. 支持保留多份配置，按 profile 快速切换启动参数。
 
 ## 为什么这样设计
 
@@ -98,15 +99,20 @@ stanford-agent-local-api/
 ├── requirements.txt
 ├── sitecustomize.py
 ├── configs/
-│   └── model-profiles.env
+│   ├── model-profiles.env
+│   ├── qwen32b.env
+│   └── qwen32b-2gpu.env
 ├── examples/
 │   └── openai_client.py
 └── scripts/
-    ├── check_host.sh
-    ├── install_vllm.sh
-    ├── serve_vllm.sh
-    ├── setup_venv.sh
-    └── smoke_test.sh
+│   ├── check_host.sh
+│   ├── env_helpers.sh
+│   ├── install_vllm.sh
+│   ├── run_example.sh
+│   ├── serve_vllm.sh
+│   ├── show_config.sh
+│   ├── setup_venv.sh
+│   └── smoke_test.sh
 ```
 
 ## 快速开始
@@ -148,10 +154,23 @@ MODEL_NAME=Qwen/Qwen2.5-7B-Instruct
 TENSOR_PARALLEL_SIZE=1
 ```
 
+说明：
+
+- `.env` 仍然是默认配置，兼容你之前的使用方式。
+- 现在也支持通过 `PROFILE=<name>` 直接切换到 `configs/<name>.env`。
+- 如果你有临时配置文件，也可以直接传 `ENV_FILE=/path/to/file.env`。
+
 ### 5. 启动服务
 
 ```bash
 make serve
+```
+
+或者直接切换 profile 启动：
+
+```bash
+make serve PROFILE=qwen32b
+make serve PROFILE=qwen32b-2gpu
 ```
 
 服务起来以后，会暴露 OpenAI 兼容接口：
@@ -164,6 +183,12 @@ make serve
 make smoke
 ```
 
+也可以对指定 profile 做验证：
+
+```bash
+make smoke PROFILE=qwen32b-2gpu
+```
+
 ### 7. 运行最小示例客户端
 
 ```bash
@@ -172,6 +197,42 @@ export OPENAI_API_KEY=local-dev-key
 export OPENAI_MODEL=Qwen/Qwen2.5-7B-Instruct
 make example
 ```
+
+如果使用 profile，则不需要手工 export：
+
+```bash
+make example PROFILE=qwen32b-2gpu
+```
+
+## 配置切换
+
+为了适配开发机 GPU 资源动态变化的情况，现在支持三种配置来源，优先级从高到低如下：
+
+1. `ENV_FILE=/absolute/or/relative/path.env`
+2. `PROFILE=<name>`，自动解析为 `configs/<name>.env`
+3. 默认 `.env`
+
+常用命令：
+
+```bash
+make list-configs
+make show-config PROFILE=qwen32b-2gpu
+make serve PROFILE=qwen32b-2gpu
+make smoke PROFILE=qwen32b-2gpu
+make example PROFILE=qwen32b-2gpu
+```
+
+目前仓库里已有这些配置：
+
+- `.env`：默认本地工作配置，通常保留为单卡 smoke。
+- `configs/qwen32b.env`：原有 4 卡 32B 配置。
+- `configs/qwen32b-2gpu.env`：新增 2 卡 32B 配置，适合当前这台 2 x A100 80GB 机器。
+
+建议做法：
+
+- 把最稳妥、最低成本的调试参数放在 `.env`。
+- 把不同 GPU 档位分别保存为 `configs/*.env`。
+- 每次资源变化时，只切 `PROFILE`，不要反复改写 `.env`。
 
 ## 切到 4 卡模式
 

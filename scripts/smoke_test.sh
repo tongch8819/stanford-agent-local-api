@@ -4,24 +4,19 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VENV_DIR="${ROOT_DIR}/.venv"
-ENV_FILE="${ROOT_DIR}/.env"
+
+source "${ROOT_DIR}/scripts/env_helpers.sh"
+ENV_FILE="$(resolve_env_file "${ROOT_DIR}")"
 
 if [[ ! -d "${VENV_DIR}" ]]; then
   echo ".venv not found, run bash scripts/setup_venv.sh first"
   exit 1
 fi
 
-if [[ ! -f "${ENV_FILE}" ]]; then
-  echo ".env not found, copy .env.example to .env first"
-  exit 1
-fi
-
 source "${VENV_DIR}/bin/activate"
 cd "${ROOT_DIR}"
 export PYTHONPATH="${ROOT_DIR}${PYTHONPATH:+:${PYTHONPATH}}"
-set -a
-source "${ENV_FILE}"
-set +a
+load_env_file "${ENV_FILE}"
 
 python - <<'PY'
 import os

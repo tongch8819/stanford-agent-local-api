@@ -4,7 +4,10 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VENV_DIR="${ROOT_DIR}/.venv"
-ENV_FILE="${ENV_FILE:-${ROOT_DIR}/.env}"
+
+# Shared config resolution for .env / PROFILE / explicit ENV_FILE modes.
+source "${ROOT_DIR}/scripts/env_helpers.sh"
+ENV_FILE="$(resolve_env_file "${ROOT_DIR}")"
 
 if [[ ! -d "${VENV_DIR}" ]]; then
   echo ".venv not found, run bash scripts/setup_venv.sh first"
@@ -18,35 +21,19 @@ if [[ ! -x "${PYTHON_BIN}" ]]; then
   exit 1
 fi
 
-if [[ ! -f "${ENV_FILE}" ]]; then
-  echo ".env not found, copy .env.example to .env first"
-  exit 1
-fi
-
 cd "${ROOT_DIR}"
-set -a
-source "${ENV_FILE}"
-set +a
-
-SAFE_LD_LIBRARY_PATH="/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu"
-IFS=':' read -r -a LD_PATHS <<< "${LD_LIBRARY_PATH:-}"
-for path in "${LD_PATHS[@]}"; do
-  [[ -z "${path}" ]] && continue
-  [[ "${path}" == *".trae-server"* ]] && continue
-  case ":${SAFE_LD_LIBRARY_PATH}:" in
-    *":${path}:"*) ;;
-    *) SAFE_LD_LIBRARY_PATH="${SAFE_LD_LIBRARY_PATH}:${path}" ;;
-  esac
-done
+load_env_file "${ENV_FILE}"
 
 export CUDA_DEVICE_MAX_CONNECTIONS="${CUDA_DEVICE_MAX_CONNECTIONS:-1}"
-export LD_LIBRARY_PATH="${SAFE_LD_LIBRARY_PATH}"
+export LD_LIBRARY_PATH="$(sanitize_ld_library_path)"
 export NCCL_DEBUG="${NCCL_DEBUG:-WARN}"
 export PYTHONPATH="${ROOT_DIR}${PYTHONPATH:+:${PYTHONPATH}}"
 unset RH2_PYTHONPATH
 export VLLM_WORKER_MULTIPROC_METHOD="${VLLM_WORKER_MULTIPROC_METHOD:-spawn}"
 
 echo "Starting vLLM server"
+echo "CONFIG_FILE=${ENV_FILE}"
+echo "LD_LIBRARY_PATH=${LD_LIBRARY_PATH}"
 echo "MODEL_NAME=${MODEL_NAME}"
 echo "HOST=${HOST}"
 echo "PORT=${PORT}"
